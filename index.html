@@ -1,0 +1,194 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANTECH Servis Formu</title>
+<style>
+body { font-family: Arial; margin:0; padding:0; background:#f5f5f5; }
+header { background:#111; color:#fff; padding:15px; text-align:center; font-size:18px; }
+.container { padding:15px; }
+input, select, textarea { width:100%; padding:8px; margin:5px 0 15px 0; border-radius:5px; border:1px solid #ccc; }
+button { padding:12px; margin-top:10px; width:100%; border:none; border-radius:5px; background:#111; color:#fff; font-size:16px; }
+canvas { border:1px solid #ccc; margin-top:5px; }
+.card { background:#fff; padding:15px; margin-bottom:15px; border-radius:8px; }
+hr { margin:20px 0; border:1px dashed #ccc; }
+</style>
+</head>
+<body>
+
+<header>CANTECH Gezici Bölge Merkez Servisi</header>
+<div class="container">
+
+<!-- Müşteri Bilgileri -->
+<div class="card">
+<h3>Müşteri Bilgileri</h3>
+<input type="text" id="customerName" placeholder="Ad Soyad">
+<input type="text" id="customerPhone" placeholder="Telefon">
+<input type="text" id="customerAddress" placeholder="Adres">
+</div>
+
+<!-- Servis Bilgileri -->
+<div class="card">
+<h3>Servis Bilgileri</h3>
+<select id="deviceType" onchange="updateBrands()">
+  <option value="">Cihaz Türü Seç</option>
+  <option>Kombi</option>
+  <option>Klima</option>
+  <option>Televizyon</option>
+  <option>Buzdolabı</option>
+  <option>Çamaşır Makinesi</option>
+  <option>Bulaşık Makinesi</option>
+</select>
+
+<select id="brand">
+  <option>Marka Seç</option>
+</select>
+
+<input type="text" id="model" placeholder="Model">
+<input type="text" id="serial" placeholder="Seri No">
+<textarea id="issue" placeholder="Arıza Açıklaması"></textarea>
+</div>
+
+<!-- Yapılan İşlemler ve Değişen Parçalar -->
+<div class="card">
+<h3>Servis Formu</h3>
+<textarea id="workDone" placeholder="Yapılan İşlemler"></textarea>
+<textarea id="partsChanged" placeholder="Değişen Parçalar"></textarea>
+<input type="text" id="guarantee" placeholder="Garanti Durumu">
+<input type="text" id="partsPrice" placeholder="Parça Ücreti">
+<input type="text" id="laborPrice" placeholder="İşçilik Ücreti">
+<input type="text" id="totalPrice" placeholder="Toplam Tutar">
+</div>
+
+<!-- İmza Alanları -->
+<div class="card">
+<h3>İmzalar</h3>
+<p>Tüketici İmzası:</p>
+<canvas id="customerSign" width="300" height="120"></canvas>
+<button onclick="clearSign('customerSign')">Temizle</button>
+
+<p>Teknisyen İmzası:</p>
+<canvas id="techSign" width="300" height="120"></canvas>
+<button onclick="clearSign('techSign')">Temizle</button>
+</div>
+
+<button onclick="generatePDF()">PDF Oluştur</button>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+<script>
+// Cihaz Türü -> Marka
+const deviceBrands = {
+  Kombi:["Vaillant","Demirdöküm","Baymak","Bosch","Buderus","E.C.A","Ferroli","Ariston"],
+  Klima:["Daikin","Mitsubishi","LG","Samsung","Vestel","Arçelik","Bosch","Baymak"],
+  Televizyon:["Samsung","LG","Sony","Philips","Vestel","Arçelik","Beko","Grundig"],
+  Buzdolabı:["Arçelik","Beko","Bosch","Siemens","Profilo","Vestel","Samsung","LG"],
+  "Çamaşır Makinesi":["Arçelik","Beko","Bosch","Siemens","Profilo","Vestel","Samsung","LG"],
+  "Bulaşık Makinesi":["Arçelik","Beko","Bosch","Siemens","Profilo","Vestel","Samsung","LG"]
+};
+function updateBrands(){
+  const type = document.getElementById("deviceType").value;
+  const brandSelect = document.getElementById("brand");
+  brandSelect.innerHTML = "<option>Marka Seç</option>";
+  if(!deviceBrands[type]) return;
+  deviceBrands[type].forEach(b => {
+    const opt = document.createElement("option");
+    opt.value=b; opt.textContent=b;
+    brandSelect.appendChild(opt);
+  });
+}
+
+// İmza Çizimi
+function initSignature(canvasId){
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext("2d");
+  ctx.lineWidth=2;
+  let drawing=false;
+  canvas.addEventListener("touchstart",()=>{drawing=true});
+  canvas.addEventListener("touchend",()=>{drawing=false;ctx.beginPath();});
+  canvas.addEventListener("touchmove", e=>{
+    if(!drawing) return;
+    const touch=e.touches[0];
+    const rect=canvas.getBoundingClientRect();
+    ctx.lineTo(touch.clientX-rect.left, touch.clientY-rect.top);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(touch.clientX-rect.left, touch.clientY-rect.top);
+  });
+}
+initSignature("customerSign"); initSignature("techSign");
+function clearSign(id){
+  const c=document.getElementById(id);
+  c.getContext("2d").clearRect(0,0,c.width,c.height);
+}
+
+// PDF Oluştur
+async function generatePDF(){
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF();
+
+  // Başlık
+  pdf.setFontSize(16);
+  pdf.text("CANTECH Gezici Bölge Merkez Servisi", 105, 10, null, null, "center");
+
+  pdf.setFontSize(12);
+  let y=20;
+  function addText(label,id){pdf.text(`${label}: ${document.getElementById(id).value}`,10,y); y+=7;}
+
+  // Müşteri Bilgileri
+  addText("Müşteri Ad Soyad","customerName");
+  addText("Telefon","customerPhone");
+  addText("Adres","customerAddress");
+
+  // Servis Bilgileri
+  addText("Cihaz Türü","deviceType");
+  addText("Marka","brand");
+  addText("Model","model");
+  addText("Seri No","serial");
+  addText("Arıza","issue");
+
+  // Servis Formu
+  addText("Yapılan İşlemler","workDone");
+  addText("Değişen Parçalar","partsChanged");
+  addText("Garanti Durumu","guarantee");
+  addText("Parça Ücreti","partsPrice");
+  addText("İşçilik Ücreti","laborPrice");
+  addText("Toplam Tutar","totalPrice");
+
+  // İmzalar
+  const customerSign = document.getElementById("customerSign").toDataURL("image/png");
+  const techSign = document.getElementById("techSign").toDataURL("image/png");
+  pdf.addImage(customerSign,'PNG',10,y,80,40);
+  pdf.addImage(techSign,'PNG',110,y,80,40);
+  y+=45;
+
+  // Yasal bilgilendirme
+  const legalText=`1- Yapılan işlemler 1 yıl garanti altındadır.
+2- Bu servis formu fatura yerine geçmez.
+3- Cayma bedeli iadesi yoktur.
+4- Takılan parçanın geri iadesi yoktur.
+SERVİS İSTASYONLARININ SORUMLULUKLARI:
+(1) Tüketiciye en yakın servis sorumludur.
+(2) Malın taşınmasından ücret alınamaz.
+(3) Servis belgeleri tüketiciye verilmelidir.
+(4) Malın onarım süresi garanti kapsamında azami tamir süresini geçmez.
+(5) Onarım tamamlandığında tüketici bilgilendirilir.
+(6) Garanti süresi dışında tekrar arıza ücretsizdir.
+(7) Değişen parçaya en az 6 ay garanti verilir.
+(8) Onarım süresi maksimum 21 iş günü.
+(9) 30 gün içinde alınmayan cihazlar için sorumluluk yoktur.
+(10) İptal edilen sipariş bedeli iade edilmez.
+(11) Muadil parça kullanılabilir.`;
+  pdf.setFontSize(8);
+  pdf.text(legalText,10,y);
+
+  pdf.save("servis_formu.pdf");
+}
+</script>
+
+</body>
+</html>
